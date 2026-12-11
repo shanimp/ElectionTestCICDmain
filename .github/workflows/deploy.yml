@@ -1,37 +1,87 @@
 
-name: Election Commission CI Pipeline
+name: Election Commission Full Stack CI/CD
 
 on:
   push:
     branches:
       - main
-
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
 
-  frontend-check:
-    name: Frontend Check
+  frontend:
+    name: React Frontend CI
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Build React Application
+        run: npm run build
+
+  backend:
+    name: C# Backend CI
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check Frontend Folder
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Locate Backend Project
+        id: project
+        shell: bash
         run: |
-          test -d frontend
-          echo "Frontend folder found"
+          PROJECT=$(find backend -maxdepth 3 -name '*.csproj' \
+            ! -iname '*test*' | head -n 1)
 
-  backend-check:
-    name: Backend Check
-    runs-on: ubuntu-latest
+          if [ -z "$PROJECT" ]; then
+            echo "No backend project file found"
+            exit 1
+          fi
 
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+          echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
 
-      - name: Check Backend Folder
+      - name: Restore Dependencies
+        run: dotnet restore "${{ steps.project.outputs.path }}"
+
+      - name: Build Backend
+        run: dotnet build "${{ steps.project.outputs.path }}" --configuration Release --no-restore
+
+      - name: Run Backend Tests
+        shell: bash
         run: |
-          test -d backend
-          echo "Backend folder found"
+          mapfile -t TESTS < <(find backend -name '*Tests.csproj')
+
+          if [ ${#TESTS[@]} -gt 0 ]; then
+            for TEST in "${TESTS[@]}"; do
+              dotnet test "$TEST" --configuration Release
+            done
+          else
+            echo "No separate test project found; skipping tests."
+          fi
