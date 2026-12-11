@@ -1,0 +1,37 @@
+
+name: Election Commission CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+jobs:
+
+  frontend-check:
+    name: Frontend Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check Frontend Folder
+        run: |
+          test -d frontend
+          echo "Frontend folder found"
+
+  backend-check:
+    name: Backend Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check Backend Folder
+        run: |
+          test -d backend
+          echo "Backend folder found"
