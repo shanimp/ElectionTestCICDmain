@@ -1,4 +1,3 @@
-
 name: Election Commission Full Stack CI/CD
 
 on:
@@ -14,7 +13,6 @@ permissions:
   contents: read
 
 jobs:
-
   frontend:
     name: React Frontend CI
     runs-on: ubuntu-latest
@@ -31,7 +29,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install Dependencies
         run: npm ci
@@ -50,34 +49,32 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Locate Backend Project
         id: project
         shell: bash
         run: |
-          PROJECT=$(find backend -maxdepth 3 -name '*.csproj' \
-            ! -iname '*test*' | head -n 1)
+          PROJECT="backend/myProject02/myProject02/myProject02.csproj"
 
-          if [ -z "$PROJECT" ]; then
-            echo "No backend project file found"
+          if [ ! -f "$PROJECT" ]; then
+            echo "Backend project not found: $PROJECT"
             exit 1
           fi
 
+          echo "Found project: $PROJECT"
           echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
 
       - name: Restore Dependencies
         run: dotnet restore "${{ steps.project.outputs.path }}"
 
-      
-      - name: Build backend
-         run: dotnet build "${{ steps.backend.outputs.path }}" --configuration Release
-
+      - name: Build Backend
+        run: dotnet build "${{ steps.project.outputs.path }}" --configuration Release --no-restore
 
       - name: Run Backend Tests
         shell: bash
         run: |
-          mapfile -t TESTS < <(find backend -name '*Tests.csproj')
+          mapfile -t TESTS < <(find backend -type f -name '*Tests.csproj')
 
           if [ ${#TESTS[@]} -gt 0 ]; then
             for TEST in "${TESTS[@]}"; do
@@ -86,20 +83,3 @@ jobs:
           else
             echo "No separate test project found; skipping tests."
           fi
-
-          
-- name: Find Backend Project
-  id: backend
-  shell: bash
-  run: |
-    PROJECT="backend/myProject02/myProject02/myProject02.csproj"
-
-    if [ -z "$PROJECT" ]; then
-      echo "No backend project file found"
-      exit 1
-    fi
-
-    echo "Found project: $PROJECT"
-    echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
- 
-
